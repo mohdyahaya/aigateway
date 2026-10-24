@@ -148,3 +148,59 @@ def test_mock_chat_succeeds_without_real_database(client, monkeypatch):
     assert saved_record.simulated is True
     fake_db.commit.assert_called_once()
     fake_db.close.assert_called_once()
+
+def test_customer_cannot_view_another_customers_credential_status(
+    client, monkeypatch
+):
+    fake_db = MagicMock()
+    fake_db.query.return_value.filter.return_value.first.return_value = None
+    monkeypatch.setattr(main, "SessionLocal", lambda: fake_db)
+
+    response = client.get(
+        "/api/connections/12345/credential-status"
+    )
+
+    assert response.status_code == 404
+    fake_db.close.assert_called_once()
+
+
+def test_customer_cannot_replace_another_customers_credential(
+    client, monkeypatch
+):
+    fake_db = MagicMock()
+    fake_db.query.return_value.filter.return_value.first.return_value = None
+    monkeypatch.setattr(main, "SessionLocal", lambda: fake_db)
+
+    def unexpected_encryption(_api_key):
+        raise AssertionError(
+            "Encryption must not run for an unowned connection."
+        )
+
+    monkeypatch.setattr(
+        main, "encrypt_api_key", unexpected_encryption
+    )
+
+    response = client.put(
+        "/api/connections/12345/credential",
+        json={"api_key": "test-only-not-a-real-key"},
+    )
+
+    assert response.status_code == 404
+    fake_db.commit.assert_not_called()
+    fake_db.close.assert_called_once()
+
+
+def test_customer_cannot_delete_another_customers_credential(
+    client, monkeypatch
+):
+    fake_db = MagicMock()
+    fake_db.query.return_value.filter.return_value.first.return_value = None
+    monkeypatch.setattr(main, "SessionLocal", lambda: fake_db)
+
+    response = client.delete(
+        "/api/connections/12345/credential"
+    )
+
+    assert response.status_code == 404
+    fake_db.commit.assert_not_called()
+    fake_db.close.assert_called_once()
